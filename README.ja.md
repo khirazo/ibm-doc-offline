@@ -25,7 +25,7 @@ IBM 製品のマニュアルを、オフラインでコマンドラインから�
 このリポジトリを取得して、インストールします。
 
 ```sh
-git clone <repository-url> ibm-doc-offline
+git clone https://github.com/khirazo/ibm-doc-offline.git
 cd ibm-doc-offline
 uv tool install .
 ```

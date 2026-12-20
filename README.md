@@ -28,7 +28,7 @@ local copy instead.
 Install it from a checkout of this repository:
 
 ```sh
-git clone <repository-url> ibm-doc-offline
+git clone https://github.com/khirazo/ibm-doc-offline.git
 cd ibm-doc-offline
 uv tool install .
 ```
