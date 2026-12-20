@@ -5,8 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
-from . import __version__, products, render, search, settings, toc, topics
+from . import __version__, products, render, search, settings, skills, toc, topics
 
 SUPPORTED_LOCALE = "en"
 DEFAULT_MAX_CHARS = 20000
@@ -217,6 +218,21 @@ def _cmd_search(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_install_skill(args: argparse.Namespace) -> int:
+    home = Path.home()
+    agents = skills.select_agents(args.target, home)
+    if not agents:
+        names = ", ".join(f"~/{a.marker_dir}" for a in skills.AGENTS)
+        print(f"No coding agent folder found ({names}). Use --target to choose explicitly.")
+        return 1
+    results = skills.install(agents, home, args.dry_run)
+    for r in results:
+        print(f"{r.action:14} {r.agent.label}: {r.path}")
+    if not args.dry_run:
+        print("\nRestart the agent (or start a new session) if it does not list the skill yet.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ibmdoc",
@@ -289,6 +305,25 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_search.add_argument("--json", action="store_true", help="output JSON instead of Markdown")
     p_search.set_defaults(func=_cmd_search)
+
+    p_skill = sub.add_parser(
+        "install-skill",
+        help="install the agent skill for Claude Code, Codex and IBM Bob",
+        description=(
+            "Copy the bundled SKILL.md into each agent's user-level skills folder: "
+            "~/.claude/skills, ~/.agents/skills (Codex), ~/.bob/skills. By default only "
+            "agents whose folder (~/.claude, ~/.codex, ~/.bob) exists are used. "
+            "Re-run after upgrading ibmdoc to update the skill."
+        ),
+    )
+    p_skill.add_argument(
+        "--target",
+        action="append",
+        metavar="AGENT",
+        help="claude, codex, bob, or all (repeatable); default: detected agents",
+    )
+    p_skill.add_argument("--dry-run", action="store_true", help="show what would be done")
+    p_skill.set_defaults(func=_cmd_install_skill)
     return parser
 
 
@@ -302,6 +337,7 @@ def main(argv: list[str] | None = None) -> int:
         products.ProductError,
         toc.TocError,
         topics.TopicError,
+        skills.SkillError,
     ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
