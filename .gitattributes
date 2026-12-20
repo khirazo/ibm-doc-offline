@@ -1,0 +1,31 @@
+# Default: let Git detect text files and normalize them to LF in the repository.
+# Working tree uses LF as well (UNIX style), regardless of core.autocrlf.
+* text=auto eol=lf
+
+# Windows-specific scripts: keep CRLF in the working tree.
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+*.ps1   text eol=crlf
+*.psm1  text eol=crlf
+*.psd1  text eol=crlf
+*.reg   text eol=crlf
+*.sln   text eol=crlf
+
+# Shell scripts must always be LF (they break with CRLF).
+*.sh    text eol=lf
+
+# Binary files: never touch line endings or diff as text.
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.pdf   binary
+*.gz    binary
+*.zip   binary
+*.7z    binary
+*.tar   binary
+*.whl   binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
