@@ -6,7 +6,7 @@ import argparse
 import json
 import sys
 
-from . import __version__, settings
+from . import __version__, products, settings
 
 
 def _configure_stdio() -> None:
@@ -50,6 +50,58 @@ def _cmd_config(args: argparse.Namespace) -> int:
     return 0 if info["valid"] else 1
 
 
+def _cmd_products(args: argparse.Namespace) -> int:
+    resolved = settings.resolve(args.data_dir)
+    catalog = products.load_catalog(resolved.products_dir)
+    if args.json:
+        payload = {
+            "products": [
+                {
+                    "key": p.key,
+                    "name": p.name,
+                    "version": p.version,
+                    "version_text": p.version_text,
+                    "url_key": p.url_key,
+                    "old_url_keys": list(p.old_url_keys),
+                    "parent": p.parent,
+                    "locales": list(p.locales),
+                }
+                for p in catalog.products
+            ],
+            "families": [
+                {
+                    "key": f.key,
+                    "name": f.name,
+                    "url_key": f.url_key,
+                    "imported": list(f.imported),
+                    "not_imported": list(f.not_imported),
+                }
+                for f in catalog.families
+            ],
+            "warnings": list(catalog.warnings),
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+
+    print(f"# Imported products ({len(catalog.products)})\n")
+    if not catalog.products:
+        print("(none; import a product in IBM Documentation Offline first)")
+    for p in catalog.products:
+        print(f"- `{p.key}`: {p.label}")
+        print(f"  - url key: `{p.url_key}`")
+        if p.old_url_keys:
+            print("  - old url keys: " + ", ".join(f"`{k}`" for k in p.old_url_keys))
+        print(f"  - locales: {', '.join(p.locales) or '(unknown)'}")
+    for f in catalog.families:
+        print(f"\nFamily `{f.key}` ({f.name}):")
+        print(f"- imported: {', '.join(f'`{k}`' for k in f.imported) or '(none)'}")
+        if f.not_imported:
+            print(f"- not imported: {', '.join(f'`{k}`' for k in f.not_imported)}")
+    for w in catalog.warnings:
+        print(f"\nwarning: {w}", file=sys.stderr)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ibmdoc",
@@ -69,6 +121,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_config = sub.add_parser("config", help="show the resolved data folder and where it came from")
     p_config.add_argument("--json", action="store_true", help="output JSON instead of Markdown")
     p_config.set_defaults(func=_cmd_config)
+
+    p_products = sub.add_parser("products", help="list imported products")
+    p_products.add_argument("--json", action="store_true", help="output JSON instead of Markdown")
+    p_products.set_defaults(func=_cmd_products)
     return parser
 
 
@@ -77,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
-    except settings.SettingsError as exc:
+    except (settings.SettingsError, products.ProductError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
