@@ -1,0 +1,83 @@
+"""Command-line entry point for ibmdoc."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+
+from . import __version__, settings
+
+
+def _configure_stdio() -> None:
+    """Always emit UTF-8, even on a legacy Windows console."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
+def _cmd_config(args: argparse.Namespace) -> int:
+    found, config_file = settings.candidates(args.data_dir)
+    chosen = found[0]
+    problems = settings.validate(chosen.path)
+    info = {
+        "data_dir": str(chosen.path),
+        "source": chosen.source,
+        "origin": chosen.detail,
+        "valid": not problems,
+        "problems": problems,
+        "config_file": str(config_file),
+        "config_file_exists": config_file.is_file(),
+        "candidates": [
+            {"source": c.source, "origin": c.detail, "path": str(c.path)} for c in found
+        ],
+    }
+    if args.json:
+        print(json.dumps(info, ensure_ascii=False, indent=2))
+    else:
+        print("# ibmdoc config\n")
+        print(f"- data_dir: `{info['data_dir']}`")
+        print(f"- source: {info['source']} ({info['origin']})")
+        print(f"- valid: {'yes' if info['valid'] else 'NO'}")
+        for p in problems:
+            print(f"  - {p}")
+        exists = "exists" if info["config_file_exists"] else "not found"
+        print(f"- config file: `{info['config_file']}` ({exists})")
+        print("\nCandidates (priority order):")
+        for i, c in enumerate(info["candidates"], 1):
+            print(f"{i}. {c['origin']}: `{c['path']}`")
+    return 0 if info["valid"] else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="ibmdoc",
+        description="Read product manuals imported into IBM Documentation Offline.",
+    )
+    parser.add_argument("--version", action="version", version=f"ibmdoc {__version__}")
+    parser.add_argument(
+        "--data-dir",
+        metavar="PATH",
+        help=f"IBM Documentation Offline data folder (overrides ${settings.ENV_VAR} and the config file)",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_config = sub.add_parser("config", help="show the resolved data folder and where it came from")
+    p_config.add_argument("--json", action="store_true", help="output JSON instead of Markdown")
+    p_config.set_defaults(func=_cmd_config)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    _configure_stdio()
+    args = build_parser().parse_args(argv)
+    try:
+        return args.func(args)
+    except settings.SettingsError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
