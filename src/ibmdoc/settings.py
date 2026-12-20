@@ -89,7 +89,7 @@ def _read_config(config_file: Path) -> dict:
 
 
 def _expand(value: str) -> Path:
-    return Path(os.path.expandvars(os.path.expanduser(value)))
+    return Path(os.path.expandvars(value)).expanduser()
 
 
 def candidates(
@@ -147,7 +147,8 @@ def resolve(
     problems = validate(chosen.path)
     if problems:
         lines = [
-            f"IBM Documentation Offline data folder is not valid (from {chosen.detail}): {chosen.path}",
+            "IBM Documentation Offline data folder is not valid "
+            f"(from {chosen.detail}): {chosen.path}",
             *[f"  - {p}" for p in problems],
             "Checked, in priority order:",
             *[f"  {i}. {c.detail}: {c.path}" for i, c in enumerate(found, 1)],

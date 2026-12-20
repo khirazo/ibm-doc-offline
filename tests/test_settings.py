@@ -28,8 +28,10 @@ def test_default_paths_per_platform(tmp_path):
 
 def test_config_file_location(tmp_path):
     env = env_for(tmp_path)
-    assert settings.config_file_path(env, "win32") == tmp_path / "appdata" / "ibmdoc" / "config.toml"
-    assert settings.config_file_path(env, "linux") == tmp_path / "xdg" / "ibmdoc" / "config.toml"
+    win = tmp_path / "appdata" / "ibmdoc" / "config.toml"
+    posix = tmp_path / "xdg" / "ibmdoc" / "config.toml"
+    assert settings.config_file_path(env, "win32") == win
+    assert settings.config_file_path(env, "linux") == posix
 
 
 def test_cli_beats_env_beats_config_beats_auto(tmp_path):

@@ -59,7 +59,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--data-dir",
         metavar="PATH",
-        help=f"IBM Documentation Offline data folder (overrides ${settings.ENV_VAR} and the config file)",
+        help=(
+            "IBM Documentation Offline data folder "
+            f"(overrides ${settings.ENV_VAR} and the config file)"
+        ),
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
