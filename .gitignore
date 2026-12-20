@@ -1,0 +1,5 @@
+# Private design documents (has its own separate git repository)
+/.local/
+
+# Working directory
+/.work/
