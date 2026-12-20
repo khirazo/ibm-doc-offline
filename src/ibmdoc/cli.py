@@ -6,10 +6,11 @@ import argparse
 import json
 import sys
 
-from . import __version__, products, render, settings, toc, topics
+from . import __version__, products, render, search, settings, toc, topics
 
 SUPPORTED_LOCALE = "en"
 DEFAULT_MAX_CHARS = 20000
+DEFAULT_LIMIT = 10
 
 
 def _configure_stdio() -> None:
@@ -159,6 +160,63 @@ def _cmd_show(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_search(args: argparse.Namespace) -> int:
+    terms = [t.strip() for t in args.terms if t.strip()]
+    if not terms:
+        raise products.ProductError("give at least one search term")
+    if args.limit < 1:
+        raise products.ProductError("--limit must be 1 or more")
+    if args.product:
+        targets = [_find_product(argparse.Namespace(**{**vars(args), "product": args.product}))]
+    else:
+        resolved = settings.resolve(args.data_dir)
+        catalog = products.load_catalog(resolved.products_dir)
+        targets = [p for p in catalog.products if SUPPORTED_LOCALE in p.locales]
+    hits: list[search.Hit] = []
+    for product in targets:
+        hits.extend(search.search_product(product, terms, args.any))
+    ranked = search.rank(hits)
+    shown = ranked[: args.limit]
+
+    if args.json:
+        payload = {
+            "terms": terms,
+            "mode": "any" if args.any else "all",
+            "total_hits": len(ranked),
+            "returned": len(shown),
+            "hits": [
+                {
+                    "product": h.product,
+                    "path": h.path,
+                    "title": h.title,
+                    "heading": h.heading,
+                    "score": h.score,
+                    "matched": h.matched,
+                    "excerpt": h.excerpt,
+                }
+                for h in shown
+            ],
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+
+    mode = "any of" if args.any else "all of"
+    scope = ", ".join(p.key for p in targets) or "(no products)"
+    print(f"# Search: {mode} {', '.join(repr(t) for t in terms)}\n")
+    print(f"{len(ranked)} topics matched in {scope}; showing {len(shown)}.\n")
+    for i, h in enumerate(shown, 1):
+        print(f"{i}. **{h.title}** (`{h.product}`)")
+        print(f"   - path: `{h.path}`")
+        if h.heading and h.heading != h.title:
+            print(f"   - section: {h.heading}")
+        print(f"   - {h.excerpt}")
+    if len(ranked) > len(shown):
+        print(f"\n[{len(ranked) - len(shown)} more; raise --limit or refine the terms]")
+    if shown:
+        print("\nRead a topic with: ibmdoc show <product> <path>")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ibmdoc",
@@ -209,6 +267,28 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_show.add_argument("--json", action="store_true", help="output JSON instead of Markdown")
     p_show.set_defaults(func=_cmd_show)
+
+    p_search = sub.add_parser(
+        "search",
+        help="full-text search (all terms must match; quote a phrase)",
+        description=(
+            "Search topic text. Each argument is one term (use quotes for a phrase). "
+            "A topic must contain every term unless --any is given. Case-insensitive."
+        ),
+    )
+    p_search.add_argument("terms", nargs="+", metavar="TERM", help="search term or phrase")
+    p_search.add_argument(
+        "-p",
+        "--product",
+        metavar="PRODUCT",
+        help="limit to one product (key, URL key, or name); default: all imported products",
+    )
+    p_search.add_argument("--any", action="store_true", help="match topics containing any term")
+    p_search.add_argument(
+        "--limit", type=int, default=DEFAULT_LIMIT, metavar="N", help="max results (default 10)"
+    )
+    p_search.add_argument("--json", action="store_true", help="output JSON instead of Markdown")
+    p_search.set_defaults(func=_cmd_search)
     return parser
 
 
