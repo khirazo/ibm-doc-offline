@@ -6,9 +6,10 @@ import argparse
 import json
 import sys
 
-from . import __version__, products, settings, toc
+from . import __version__, products, render, settings, toc, topics
 
 SUPPORTED_LOCALE = "en"
+DEFAULT_MAX_CHARS = 20000
 
 
 def _configure_stdio() -> None:
@@ -130,6 +131,34 @@ def _cmd_toc(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_show(args: argparse.Namespace) -> int:
+    product = _find_product(args)
+    topic = topics.read_topic(product, args.path)
+    rendered = render.to_markdown(topic.html, topic.path)
+    body, truncated = topics.truncate(rendered.body, args.offset, args.max_chars)
+    if args.json:
+        payload = {
+            "product": product.key,
+            "path": topic.path,
+            "title": rendered.title,
+            "offset": args.offset,
+            "total_chars": len(rendered.body),
+            "truncated": truncated,
+            "markdown": body,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+    print(f"<!-- product: {product.key} | path: {topic.path} -->\n")
+    print(body.rstrip())
+    if truncated:
+        end = args.offset + len(body)
+        print(
+            f"\n[truncated: chars {args.offset}-{end} of {len(rendered.body)}. "
+            f"Continue with: ibmdoc show {product.key} {topic.path} --offset {end}]"
+        )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ibmdoc",
@@ -164,6 +193,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_toc.add_argument("--json", action="store_true", help="output JSON instead of Markdown")
     p_toc.set_defaults(func=_cmd_toc)
+
+    p_show = sub.add_parser("show", help="show one topic as Markdown")
+    p_show.add_argument("product", help="product key, URL key, or name (see 'ibmdoc products')")
+    p_show.add_argument("path", help="topic path relative to the product (as shown by toc)")
+    p_show.add_argument(
+        "--max-chars",
+        type=int,
+        default=DEFAULT_MAX_CHARS,
+        metavar="N",
+        help=f"maximum characters to print (default {DEFAULT_MAX_CHARS}; 0 = no limit)",
+    )
+    p_show.add_argument(
+        "--offset", type=int, default=0, metavar="N", help="start at character N (for paging)"
+    )
+    p_show.add_argument("--json", action="store_true", help="output JSON instead of Markdown")
+    p_show.set_defaults(func=_cmd_show)
     return parser
 
 
@@ -172,7 +217,12 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
-    except (settings.SettingsError, products.ProductError, toc.TocError) as exc:
+    except (
+        settings.SettingsError,
+        products.ProductError,
+        toc.TocError,
+        topics.TopicError,
+    ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
