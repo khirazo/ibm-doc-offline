@@ -6,7 +6,9 @@ import argparse
 import json
 import sys
 
-from . import __version__, products, settings
+from . import __version__, products, settings, toc
+
+SUPPORTED_LOCALE = "en"
 
 
 def _configure_stdio() -> None:
@@ -102,6 +104,32 @@ def _cmd_products(args: argparse.Namespace) -> int:
     return 0
 
 
+def _find_product(args: argparse.Namespace) -> products.Product:
+    resolved = settings.resolve(args.data_dir)
+    catalog = products.load_catalog(resolved.products_dir)
+    product = products.resolve(catalog, args.product)
+    if SUPPORTED_LOCALE not in product.locales:
+        have = ", ".join(product.locales) or "(unknown)"
+        raise products.ProductError(
+            f"{product.key} has no '{SUPPORTED_LOCALE}' content (locales: {have}); "
+            "only English is supported for now"
+        )
+    return product
+
+
+def _cmd_toc(args: argparse.Namespace) -> int:
+    product = _find_product(args)
+    root = toc.load_toc(product, SUPPORTED_LOCALE)
+    if args.json:
+        payload = {"product": product.key, "toc": toc.to_dict(root, args.depth)}
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+    print(f"# {product.label} (`{product.key}`): table of contents\n")
+    print(f"{toc.count(root) - 1} entries. Paths are relative to the product content folder.\n")
+    print(toc.render_markdown(root, args.depth))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ibmdoc",
@@ -125,6 +153,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_products = sub.add_parser("products", help="list imported products")
     p_products.add_argument("--json", action="store_true", help="output JSON instead of Markdown")
     p_products.set_defaults(func=_cmd_products)
+
+    p_toc = sub.add_parser("toc", help="show a product's table of contents")
+    p_toc.add_argument("product", help="product key, URL key, or name (see 'ibmdoc products')")
+    p_toc.add_argument(
+        "--depth",
+        type=int,
+        metavar="N",
+        help="show only N levels (1 = top level); deeper entries are summarized",
+    )
+    p_toc.add_argument("--json", action="store_true", help="output JSON instead of Markdown")
+    p_toc.set_defaults(func=_cmd_toc)
     return parser
 
 
@@ -133,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
-    except (settings.SettingsError, products.ProductError) as exc:
+    except (settings.SettingsError, products.ProductError, toc.TocError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
